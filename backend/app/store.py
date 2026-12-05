@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 
 from app.seed import SEED_ROWS
+from app.migration_seed import MIGRATION_DOC, MIGRATION_STORE_KEY
 
 
 class Store:
@@ -26,6 +27,11 @@ class Store:
                     for name, rows in SEED_ROWS.items()
                 ],
             )
+            # 航次迁移聚合台账（关联、回执、核实凭条、接报档案），独立于 18 个业务模块。
+            db.execute(
+                "INSERT OR IGNORE INTO modules VALUES (?,?)",
+                (MIGRATION_STORE_KEY, json.dumps(MIGRATION_DOC, ensure_ascii=False)),
+            )
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
@@ -37,10 +43,11 @@ class Store:
             records = self.read(db, module)
             token = self.active.set((db, module, records))
             try:
-                yield
+                yield records
                 db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
+                    "INSERT INTO modules(name, records) VALUES(?,?) "
+                    "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                    (module, json.dumps(records, ensure_ascii=False)),
                 )
             finally:
                 self.active.reset(token)

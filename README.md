@@ -69,6 +69,15 @@ npm run dev
 | 志愿者队伍 | `volunteer_team` | 志愿档案 | 队伍名称、负责人、队伍人数 |
 | 经费支出 | `fund_expend` | 经费台账 | 支出项目、资金来源、预算金额 |
 
+## 航次迁移与航空线索核实
+
+航空巡护存量迁移把旧记录编号（“航空巡护N号”）与航次业务号（`AERI-xxxx`）关联为带**迁移回执**和**确认批次**的映射，兼容火情报告既有的 `_cross_refs.aerial_patrol` 引用：
+
+- 后端领域逻辑在 `app/services/voyage_migration.py`，路由在 `app/routers/voyage.py`（`/api/voyage-migration/*` 与 `/api/fire-report/{id}/reception|aviation-verify`），迁移台账作为 `voyage_migration` 聚合文档存入同一 SQLite 仓库，不改变 18 个业务模块计数。
+- 关键规则：火情旧链接以 `_cross_refs` 原始目标锚定，同号他单位航次只并列展示、不改指；仅“已确认 + 回执/补证批次 + 目标唯一 + 办理资格”齐备才生成派核凭条；缺单位/无法唯一定位的旧号保留原值与核对原因；切换补报不被扫描合并覆盖；迁移与核实均幂等。
+- 前端新增 `/migration` 工作台（`frontend/src/views/VoyageMigrationView.vue`，导航“航次迁移核实”），数据链路看板 `/dashboard` 增加“航空链路 · 航次迁移定位”面板；火情报告工作台新增“发起航空核实”动作。
+- 核验：`cd backend && .venv/bin/python -I -m unittest discover -s tests -t .`（服务级规格）；`tests/scenario_http.py` 是 63 项全新库 HTTP 端到端场景（`python tests/scenario_http.py http://127.0.0.1:8000`）。完整场景说明见仓库根目录 `航次迁移交付核验报告.md`。
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。

@@ -86,6 +86,8 @@
       </form>
     </div>
 
+    <p v-if="noticeMessage" class="notice-text" role="status" data-testid="action-notice">{{ noticeMessage }}</p>
+
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
@@ -110,6 +112,7 @@ const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
+const noticeMessage = ref('')
 const filters = ref<Record<string, string>>({})
 const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
@@ -167,9 +170,11 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  noticeMessage.value = ''
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
+    noticeMessage.value = result.message || `动作「${action}」已完成`
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
@@ -192,3 +197,16 @@ async function reload() {
 
 onMounted(reload)
 </script>
+
+<style scoped>
+.notice-text {
+  margin: 10px 0 0;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: #eaf7ef;
+  border: 1px solid #9bd8b4;
+  color: #166534;
+  font-size: 13px;
+  line-height: 1.6;
+}
+</style>

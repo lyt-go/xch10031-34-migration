@@ -68,13 +68,54 @@
         </div>
       </div>
     </div>
+
+    <!-- 航次迁移定位：火情的航空来源原链接状态 -->
+    <div v-if="state === 'ready'" class="cross-ref-section" data-testid="dashboard-aviation-section">
+      <h3 class="section-title">航空链路 · 航次迁移定位</h3>
+      <p class="section-desc">
+        火情报告上的“航空巡护N号”旧引用按原目标查证；同号但归属不同单位的补报航次并列提示，不改指原始历史点位。
+      </p>
+      <div v-if="aviationItems.length" class="aviation-cards">
+        <article v-for="item in aviationItems" :key="item.fire_report_id" class="aviation-card" :data-testid="`dashboard-aviation-${item.fire_report_id}`">
+          <div class="aviation-head">
+            <span class="cross-item-id">{{ item.fire_code }}</span>
+            <span class="cross-item-status" :class="item.fire_status">{{ item.fire_status }}</span>
+            <span class="aviation-old-ref">看板原链接：{{ item.old_ref }}</span>
+            <span class="aviation-badge" :class="aviationBadgeClass(item)">
+              {{ aviationBadgeText(item) }}
+            </span>
+          </div>
+          <p class="aviation-location">火点：{{ item.fire_location }}</p>
+          <div v-if="item.target" class="aviation-target">
+            原航空目标：{{ item.target.任务编号 }}（#{{ item.target.id }}）· {{ item.target.归属单位 || '单位未登记' }}
+            <template v-if="item.primary_link?.历史点位">｜历史点位 {{ item.primary_link.历史点位 }}</template>
+          </div>
+          <p v-if="item.reason" class="aviation-reason">{{ item.reason }}</p>
+          <p v-if="item.other_same_number?.length" class="aviation-other">
+            ⚠ 另有 {{ item.other_same_number.length }} 条同号他单位关联（如
+            {{ item.other_same_number.map((c: any) => `${c.link_id}·${c.归属单位 || '单位缺失'}·${c.status}`).join('；') }}），仅并列展示，未改指本火情原链接。
+          </p>
+          <div class="aviation-actions">
+            <button class="btn" type="button" :data-testid="`dashboard-trace-${item.fire_report_id}`" @click="openMigrationTrace(item)">
+              查证原链接 / 迁移工作台
+            </button>
+            <button class="btn ghost" type="button" @click="router.push('/aerial_patrol')">打开航空巡护清单</button>
+          </div>
+        </article>
+      </div>
+      <p v-else class="empty-state">暂无带航空来源引用的火情。</p>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { fetchJson } from '@/api/client'
+import { voyageApi, type AnyRecord } from '@/api/voyage'
 import { MODULE_BY_KEY } from '@/data/modules'
+
+const router = useRouter()
 
 interface StepInfo {
   module: string
@@ -117,6 +158,24 @@ interface CrossRefs {
 const state = ref<'loading' | 'ready' | 'error'>('loading')
 const chains = ref<ChainInfo[]>([])
 const crossRefs = ref<CrossRefs>({})
+const aviationItems = ref<AnyRecord[]>([])
+
+function openMigrationTrace(item: AnyRecord) {
+  void router.push({
+    path: '/migration',
+    query: { old: String(item.old_ref ?? '航空巡护3号'), fire: String(item.fire_report_id ?? 2) },
+  })
+}
+
+function aviationBadgeText(item: AnyRecord): string {
+  if (item.primary_link?.status === '已确认') return '迁移回执已定位原航次'
+  if (item.resolved) return '原数字记录可查·待迁移关联'
+  return '待核对/未确认'
+}
+
+function aviationBadgeClass(item: AnyRecord): string {
+  return item.primary_link?.status === '已确认' || item.resolved ? 'aviation-ok' : 'aviation-warn'
+}
 
 const overviewCards = computed(() => {
   const totalChains = chains.value.length
@@ -139,12 +198,14 @@ function moduleLabel(key: string): string {
 async function reload() {
   state.value = 'loading'
   try {
-    const [overviewData, crossData] = await Promise.all([
+    const [overviewData, crossData, aviationData] = await Promise.all([
       fetchJson<LinkOverview>('/api/dashboard/link-overview'),
       fetchJson<CrossRefs>('/api/dashboard/cross-refs'),
+      voyageApi.dashboardAviation().catch(() => ({ items: [] as AnyRecord[] })),
     ])
     chains.value = overviewData.chains
     crossRefs.value = crossData
+    aviationItems.value = aviationData.items ?? []
     state.value = 'ready'
   } catch {
     state.value = 'error'
@@ -334,5 +395,84 @@ onMounted(reload)
   background: #e6f7ff;
   color: var(--primary);
   font-size: 11px;
+}
+
+.section-desc {
+  font-size: 13px;
+  color: #666;
+  margin: -8px 0 14px;
+  line-height: 1.6;
+}
+
+.aviation-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 12px;
+}
+
+.aviation-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-left: 4px solid #175849;
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+
+.aviation-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.aviation-old-ref {
+  color: #333;
+  font-weight: 600;
+}
+
+.aviation-badge {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.aviation-ok {
+  background: #e6f4ea;
+  color: #166534;
+}
+
+.aviation-warn {
+  background: #fff3e0;
+  color: #9a6700;
+}
+
+.aviation-location,
+.aviation-target,
+.aviation-reason,
+.aviation-other {
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 8px 0 0;
+  color: #333;
+}
+
+.aviation-reason {
+  color: #b42318;
+}
+
+.aviation-other {
+  color: #9a6700;
+  background: #fff7e6;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.aviation-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
 }
 </style>
